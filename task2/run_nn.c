@@ -50,7 +50,7 @@ volatile int *l3_acts = (volatile int *) 0x08803000; /* activations of layer 3 (
 
 
 
-
+#define L0_IN 32
 #define L1_IN  784
 #define L1_OUT 1000
 #define L2_IN L1_OUT
@@ -132,7 +132,10 @@ int dotprod_sw(int n_in, volatile int *w, volatile int *ifmap)
         for (unsigned i = 0; i < n_in; ++i) { /* Q16 dot product */
             sum += (int) (((long long) w[i] * (long long) ifmap[i]) >> 16);
         }
+        int result = 5;
+        *hex = hex7seg( result );
         return sum;
+
 }
 
 
@@ -204,7 +207,10 @@ void display_image( volatile int *image, int rows, int cols, int min_pixel_value
 
 int main()
 {
-    *hex = 0x3f; /* display - */
+    //*hex = 0x3f; /* display - */
+    int size = L0_IN; // Size of the array
+    int arr[size];
+
 
     volatile int *l1_b = nn;                    /* layer 1 bias */
     volatile int *l1_w = l1_b + L1_OUT;         /* layer 1 weights */
@@ -251,11 +257,22 @@ int main()
     // write code here to test wordcopy software versus wordcopy hardware
     // use something like: wordcopy( copy_to_here, input, L1_IN );
     //    where 'L1_IN' is the amount of data to copy from address 'input'
+    for (int i = 0; i < size; i++) {
+        arr[i] = 2*i;
+    }
+    
+    //wordcopy_sw(l1_acts,arr,L0_IN);
+    //wordcopy_hw(l2_acts,input,L0_IN);
+    *l1_acts=2;
+    *l2_acts=2;
+    *l3_acts=dotprod_sw(16,l1_acts,l2_acts);
+
+    
     result = 0; // use this to print "0" to indicate "error" on 7seg
     result = 1; // use this to print "1" to indicate "correct" on 7seg
     result = 10; // use this to print "-" on 7seg
   #endif
 
-    *hex = hex7seg( result );
+    //*hex = hex7seg( result );
     return 0;
 }
