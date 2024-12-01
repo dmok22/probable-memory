@@ -18,6 +18,8 @@ module wordcopy(input logic clk, input logic rst_n,
     logic [31:0] curr_s_addr;
     logic [31:0] curr_d_addr;
     logic [31:0] count;
+    logic [31:0] temp;
+    //logic [31:0] temp;
     always_ff @( posedge clk ) begin 
         if(!rst_n) begin
             state<= RESET;
@@ -34,10 +36,10 @@ module wordcopy(input logic clk, input logic rst_n,
                 LOAD: begin
                     if (slave_write) begin 
                         case (slave_address) 
-                            4'd1: d_addr <= slave_writedata;
-                            4'd2: s_addr <= slave_writedata;
-                            4'd3: words <= slave_writedata;
-                            4'd0: state<=READ;
+                            1: d_addr <= slave_writedata;
+                            2: s_addr <= slave_writedata;
+                            3: words <= slave_writedata;
+                            0: state<=READ;
                             default: state<=LOAD;
                         endcase
                     end 
@@ -45,15 +47,16 @@ module wordcopy(input logic clk, input logic rst_n,
                 READ: begin 
                     if (!master_waitrequest && master_readdatavalid) begin
                         state<=WRITE;
+                        temp <= master_readdata;
                     end else 
                         state<= READ;
                 end
                 WRITE: begin
                     if (!master_waitrequest) begin 
-                        if ((count+32'b1) == words)
+                        if ((count+1) == words)
                             state<= DONE;
                         else begin
-                            count <= count + 1'b1;
+                            count <= count + 1;
                             state<=READ;
                         end
                     end
@@ -76,25 +79,28 @@ module wordcopy(input logic clk, input logic rst_n,
         master_read =  1'b0;
         master_write = 1'b0;
         master_writedata = 32'b0;
+        //temp = 32'b0;
         case (state) 
             RESET: begin 
             end 
             LOAD: begin 
-                
+                slave_waitrequest = 1'b0;
             end
             READ: begin 
                     slave_waitrequest = 1'b1;
                     master_read = 1'b1;
-                    master_address= s_addr + 32'd4*count;
+                    master_address= s_addr + 4*count;
             end
 
             WRITE: begin 
                     slave_waitrequest = 1'b1;
                     master_write = 1'b1;
-                    master_address = d_addr+ 32'd4*count;
-                    master_writedata = master_readdata;
+                    master_address = d_addr+ 4*count;
+                    master_writedata = temp;
+
             end   
             DONE: begin
+                slave_waitrequest=1'b0;
             end       
         endcase          
      end
