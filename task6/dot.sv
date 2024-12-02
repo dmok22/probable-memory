@@ -120,7 +120,18 @@ module dot(input logic clk, input logic rst_n,
         end
      end
     always_comb begin 
-        slave_waitrequest= (state!=LOAD && state!=DONE) || !rst_n;
+        slave_waitrequest = 1'b0;
+        case (state) 
+                    RESET: slave_waitrequest = 1'b0;
+                    LOAD: slave_waitrequest = 1'b0;
+                    READ_1: slave_waitrequest = 1'b1;
+                    STALL: slave_waitrequest = 1'b1;
+                    READ_2: slave_waitrequest = 1'b1;
+                    CALC: slave_waitrequest = 1'b1;
+                    ADD_CALC: slave_waitrequest = 1'b1;
+                    DONE: slave_waitrequest = 1'b0;
+                    default: slave_waitrequest = 1'b0;
+                endcase
     end
 
 
