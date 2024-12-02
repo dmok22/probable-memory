@@ -11,15 +11,13 @@ module dot(input logic clk, input logic rst_n,
                 output logic master_write, output logic [31:0] master_writedata);
 
     // your code here
-    enum{RESET,LOAD,IDLE,READ_1,STALL,READ_2,WRITE_1,WRITE_2,CALC,STALL_CALC,WRITE,WRITE_3,DONE}state;
-    logic [31:0] w_addr,w_data;
-    logic [31:0] i_addr,i_data;
+    enum{RESET,LOAD,READ_1,STALL,READ_2,CALC,ADD_CALC,DONE}state;
+    logic signed [31:0] w_addr,w_data;
+    logic signed [31:0] i_addr,i_data;
     logic [31:0] len;
-    logic [31:0] curr_s_addr;
-    logic [31:0] curr_d_addr;
     logic [31:0] count;
-    logic signed [31:0] sum; 
-    logic signed [31:0] prod;
+    logic signed [63:0] sum; 
+    //logic signed [63:0] prod;
     logic signed [63:0] result;
     always_ff @( posedge clk ) begin 
         if(!rst_n) begin
@@ -33,8 +31,8 @@ module dot(input logic clk, input logic rst_n,
                     i_addr <= 32'b0;
                     len <= 32'b0;
                     count <= 32'b0;
-                    sum <= 32'b0;
-                    prod <= 32'b0;
+                    sum <= 64'b0;
+                    //prod <= 64'b0;
                     result <= 64'b0;
                 end
                 LOAD: begin
@@ -43,156 +41,88 @@ module dot(input logic clk, input logic rst_n,
                             2: w_addr <= slave_writedata;
                             3: i_addr <= slave_writedata;
                             5: len <= slave_writedata;
-                            0: state<=READ_1;
+                            0: begin 
+                                state<=READ_1;
+                                count<= 32'b0;
+                                //prod <= 32'b0;
+                                result <= 64'b0;
+                                sum <= 32'b0;
+                            end 
                             default: state<=LOAD;
                         endcase
                     end 
                 end
                 READ_1: begin 
-                    if (!master_waitrequest && master_readdatavalid) begin
-                        state<=STALL;
-                        w_data <=master_readdata;
-                    end else 
-                        state <= READ_1;
+                    master_read<=1'b1;
+                    master_address<= w_addr + (count<<2);
+                    state<=STALL;
                 end
                 STALL: begin 
-                    if (master_readdatavalid)
+                    if (!master_waitrequest && master_readdatavalid) begin
+                        master_read<= 1'b0;
+                        w_data<=master_readdata;
                         state<=READ_2;
+                    end
                 end 
                 READ_2: begin
-                    if (!master_waitrequest && master_readdatavalid) begin
-                        state<=WRITE_1;
-                        i_data <= master_readdata;
-                    end else 
-                        state<=READ_2;
-                end
-                WRITE_1: begin 
-                    if (!master_waitrequest)
-                        state <= WRITE_2;
-                    else
-                        state<=WRITE_1;
-                end
-                WRITE_2: begin 
-                    if (!master_waitrequest)
-                        state <= CALC;
-                    else
-                        state<=WRITE_2;
+                    master_read <= 1'b1;
+                    master_address <= i_addr + (count << 2);
+                    state<=CALC;
                 end
                 CALC: begin
-                        //result <= 0;
-                        result <= (i_data * w_data);
-                        //prod <=(i_data * w_data)[47:16];
-                        //prod <= i_data+w_data;
-                        //sum <= sum + [47:16](i_data*w_data);
-                        state <= STALL_CALC; 
+                    if (!master_waitrequest && master_readdatavalid) begin
+                        result <= (($signed(master_readdata)*w_data)+32768);
+                        master_read <= 1'b0;
+                        state <= ADD_CALC; 
+                    end
                 end 
-                STALL_CALC: begin 
-                        prod <= result[47:16];
-                        state <= WRITE;
-                end 
-                WRITE: begin 
-                    if (!master_waitrequest) begin 
-                        sum <= sum + prod;
-                        if ((count+1) == len)
-                            state<= WRITE_3;
-                        else begin
-                            count <= count + 1;
-                            state<=READ_1;
-                        end
-                    end 
-                    else
-                        state<=WRITE;
-                end
-                WRITE_3: begin 
-                    if (!master_waitrequest)
-                        state <= DONE;
-                    else
-                        state<=WRITE_3;
+                ADD_CALC: begin 
+                    sum<=sum+result[47:16];
+                    if (count==len-1) 
+                        state<=DONE;
+                    else begin
+                        state<=READ_1;
+                        count<=count+1;
+                    end
                 end
                 
-                DONE: begin
-                    state<= DONE;
-                    //if(slave_read && slave_address==4'b0) begin
-                        //state <= ;
-                        //count<= 32'b0;
-                        //prod <= 32'b0;
-                        //result <= 64'b0;
-                        //sum <= 32'b0;
-                    //end
+                DONE: begin 
+                    master_address<=32'h0;
+                    state<=LOAD;
                 end 
+                                        
             endcase
         end
     end 
 
      always_comb begin 
-        slave_readdata = 32'b0;
-        slave_waitrequest = 1'b0;
-        master_address = 32'b0;
-        master_read =  1'b0;
-        master_write = 1'b0;
-        master_writedata = 32'b0;
+        //slave_readdata = 32'b0;
+        //slave_waitrequest = 1'b0;
+        //master_address = 32'b0;
+        //master_read =  1'b0;
+        //master_write = 1'b0;
+        //master_writedata = 32'b0;
         //i_data = 32'b0;
         //w_data = 32'b0;
         //prod = 32'b0;
-
-        case (state) 
-            RESET: begin 
-            end 
-            LOAD: begin 
-                slave_waitrequest = 1'b0;
-            end
-            READ_1: begin 
-                    slave_waitrequest = 1'b1;
-                    master_read = 1'b1;
-                    master_address= w_addr + 4*count;
-            end
-            STALL: begin 
-            end
-            READ_2: begin
-                    //w_data = master_readdata; 
-                    slave_waitrequest = 1'b1;
-                    master_read = 1'b1;
-                    master_address= i_addr + 4*count;
-            end  
-            WRITE_1: begin
-                    slave_waitrequest = 1'b1;
-                    master_write = 1'b1;
-                    master_address = (w_addr+64) + 4*count;
-                    master_writedata = w_data;
-            end 
-            WRITE_2: begin 
-                    slave_waitrequest = 1'b1;
-                    master_write = 1'b1;
-                    master_address = (i_addr+64) + 4*count;
-                    master_writedata = i_data;
-            end 
-            CALC: begin 
-                    slave_waitrequest = 1'b1;
-                    //prod = (i_data * w_data) >>> 16;
-            end 
-            STALL_CALC: begin 
-                    slave_waitrequest = 1'b1;
-            end 
-            WRITE: begin 
-                    slave_waitrequest = 1'b1;
-                    master_write = 1'b1;
-                    master_address = (w_addr+128) + 4*count;
-                    master_writedata = prod;
-            end 
-            WRITE_3: begin 
-                    slave_waitrequest = 1'b1;
-                    master_write = 1'b1;
-                    master_address = 32'b00001001000000000000000000000000;
-                    master_writedata = sum;
-                    
-            end 
-            DONE: begin
-                    slave_waitrequest = 1'b0;
-                    //if(slave_read && slave_address==4'b0) begin 
-                    slave_readdata=sum;
-                    //end
-            end     
-        endcase          
+        if (slave_read) begin 
+                //slave_waitrequest = 1'b0;
+                case (slave_address) 
+                    2: slave_readdata = w_addr;
+                    3: slave_readdata = i_addr;
+                    5: slave_readdata = len;
+                    0: slave_readdata = sum[31:0];
+                    default: slave_readdata<=32'h0;
+                endcase
+        end 
+        else begin 
+            slave_readdata=32'h0;
+        end
      end
+    always_comb begin 
+        slave_waitrequest= (state!=LOAD && state!=DONE) || !rst_n;
+    end
+
+
 
 endmodule: dot

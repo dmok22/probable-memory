@@ -24,7 +24,7 @@
 // if all are set to 0, no acceleration is used (pure software)
 #define DONE_TASK8 0  // add bias and optionally apply activation function
 #define DONE_TASK7 0  // add on-chip SRAM
-#define DONE_TASK6 0  // create dot product accelerator
+#define DONE_TASK6 1  // create dot product accelerator
 #define DONE_TASK5 0  // create wordcopy accelerator
 
 
@@ -43,7 +43,7 @@ volatile int *input   = (volatile int *) 0x08800000; /* input image */
 volatile int *l1_acts = (volatile int *) 0x08801000; /* activations of layer 1 */
 volatile int *l2_acts = (volatile int *) 0x08802000; /* activations of layer 2 */
 volatile int *l3_acts = (volatile int *) 0x08803000; /* activations of layer 3 (outputs) */
-volatile int *store = (volatile int *)   0x09000000; /* activations of layer 3 (outputs) */
+volatile int *store = (volatile int *) 0x08805020; /* activations of layer 3 (outputs) */
 
 //#include "../task4/vga_plot.c"
 //#include "vga_plot.c"
@@ -55,7 +55,8 @@ void vga_plot(unsigned x, unsigned y, unsigned colour)
     *vga = result;
 }
 
-
+#define L0_IN 8
+#define L0_OUT 16
 #define L1_IN  784
 #define L1_OUT 1000
 #define L2_IN L1_OUT
@@ -126,7 +127,7 @@ int dotprod_hw(int n_in, volatile int *w, volatile int *ifmap)
     *(dotprod_acc + 3) = (unsigned) ifmap;
     *(dotprod_acc + 5) = (unsigned) n_in;
     *dotprod_acc = 0; /* start */
-    return *(store); /* make sure the accelerator is finished */
+    return *dotprod_acc; /* make sure the accelerator is finished */
 }
 
 // BASELINE
@@ -137,7 +138,10 @@ int dotprod_sw(int n_in, volatile int *w, volatile int *ifmap)
         for (unsigned i = 0; i < n_in; ++i) { /* Q16 dot product */
             sum += (int) (((long long) w[i] * (long long) ifmap[i]) >> 16);
         }
+        int result = 5;
+        *hex = hex7seg( result );
         return sum;
+
 }
 
 
@@ -154,7 +158,6 @@ void apply_layer_dot(int n_in, int n_out, volatile int *b, volatile int *w, int 
         sum += dotprod_hw( n_in, &w[wo], ifmap );
       //#else // BASELINE
         //sum += dotprod_sw( n_in, &w[wo], ifmap );
-
       //#endif
         if (use_relu) sum = (sum < 0) ? 0 : sum; /* ReLU activation */
         ofmap[o] = sum;
@@ -211,7 +214,10 @@ void display_image( volatile int *image, int rows, int cols, int min_pixel_value
 int main()
 {
     //*hex = 0x3f; /* display - */
-    int sum;
+    //int size = L0_IN; // Size of the array
+    //int arr[size];
+
+
     volatile int *l1_b = nn;                    /* layer 1 bias */
     volatile int *l1_w = l1_b + L1_OUT;         /* layer 1 weights */
     volatile int *l2_b = l1_w + L1_IN * L1_OUT; /* layer 2 bias */
@@ -257,14 +263,16 @@ int main()
     // write code here to test wordcopy software versus wordcopy hardware
     // use something like: wordcopy( copy_to_here, input, L1_IN );
     //    where 'L1_IN' is the amount of data to copy from address 'input'
-    //result = 0; // use this to print "0" to indicate "error" on 7seg
-     // use this to print "1" to indicate "correct" on 7seg
-    //result = 10; // use this to print "-" on 7seg
-    wordcopy_hw(l3_acts,(l3_acts+8),4);
+    //wordcopy_hw(l3_acts,(l3_acts+8),4);
     //sum+=dotprod_hw(8,l1_acts,(l1_acts+8));
-    //apply_layer_dot( L1_IN, L1_OUT, l1_b, l1_w, 1,   input, l1_acts );
-
-    //(*(l1_acts+41))=sum;
+    //(*(l1_acts+42))=sum;
+    //sum+=dotprod_hw(8,(l1_acts+16),(l1_acts+24));
+    //(*(l1_acts+43))=sum;
+    int sum;
+    sum+=dotprod_hw(8,l1_acts,(l1_acts+8));
+    (*(l1_acts+40))=sum;
+    //apply_layer_dot( L0_IN, L0_OUT, l1_b, l1_acts, 0, (l1_acts+8), (l1_acts+44) );
+    //apply_layer_dot( L0_IN, L0_OUT, l1_b, (l1_acts+16), 0, (l1_acts+24), (l1_acts+64) );
     //apply_layer_dot( L1_IN, L1_OUT, l1_b, l1_w, 1,   input, l1_acts );
     //apply_layer_dot( L2_IN, L2_OUT, l2_b, l2_w, 1, l1_acts, l2_acts );
     //apply_layer_dot( L3_IN, L3_OUT, l3_b, l3_w, 0, l2_acts, l3_acts );
